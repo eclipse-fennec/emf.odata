@@ -334,14 +334,16 @@ public class EntityShaper {
 				if (pushed.paging() && requested.top() >= 0 && children.size() > requested.top()) {
 					// the backend was asked for one beyond the page (ResponseFormatter.expandSpecs)
 					replaceAll(children, new ArrayList<>(children.subList(0, requested.top())));
-					more = true;
+					// $top=0 asked for nothing: the empty page is COMPLETE, and the link the peeked
+					// row would earn points back at the very request that produced it (#157)
+					more = requested.top() > 0;
 				}
 				if (!remaining.isNone()) {
 					long total = applyOptions(children, remaining);
 					if (remaining.count()) {
 						counts.computeIfAbsent(copy, c -> new LinkedHashMap<>()).put(entry.getKey(), total);
 					}
-					more |= remaining.top() >= 0 && total > (long) remaining.skip() + remaining.top();
+					more |= remaining.top() > 0 && total > (long) remaining.skip() + remaining.top();
 				}
 				if (more) { // a partial expansion carries a next link (#120)
 					counts.computeIfAbsent(copy, c -> new LinkedHashMap<>()).put(entry.getKey() + MORE, 1L);

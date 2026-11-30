@@ -4248,4 +4248,44 @@ class ODataServletTest {
 		assertTrue(sta.contains("\"accessories@iot.nextLink\":\"https://h.example/sta/v1.1/Product('p1')/accessories"
 				+ "?$skip=2&$top=2\""), sta);
 	}
+
+	@Test
+	@DisplayName("#157: $top=0 is a complete empty page — no @odata.nextLink back to the same request")
+	void topZeroIsComplete() throws Exception {
+		EObject milk = product("p1", "Milk", "1.20", null);
+		for (String id : List.of("a1", "a2", "a3")) {
+			accessoriesOf(milk).add(product(id, "Accessory " + id, null, null));
+		}
+		backendResult = List.of(milk, product("p2", "Cheese", "4.50", null));
+
+		// the ordinary "how many are there?" request: a count, nothing else, and an END
+		Response count = get("/Product", Map.of("$top", "0", "$count", "true"));
+		assertEquals(200, count.status(), count.body());
+		assertTrue(count.body().contains("\"@odata.count\":2"), count.body());
+		assertTrue(count.body().contains("\"value\":[]"), "the client asked for nothing: " + count.body());
+		assertFalse(count.body().contains("nextLink"), "a complete page has no link: " + count.body());
+
+		// $apply pages the same way (rows instead of entities)
+		applyResult = List.of(Map.of("n", 2L));
+		Response applied = get("/Product", Map.of("$apply", "aggregate($count as n)",
+				"$top", "0", "$count", "true"));
+		assertEquals(200, applied.status(), applied.body());
+		assertTrue(applied.body().contains("\"value\":[]"), applied.body());
+		assertFalse(applied.body().contains("nextLink"), "a complete row page has no link: " + applied.body());
+
+		// a walked navigation collection and a nested expansion page the same way (#120)
+		String nav = get("/Product('p1')/accessories", Map.of("$top", "0", "$count", "true")).body();
+		assertTrue(nav.contains("\"@odata.count\":3"), nav);
+		assertFalse(nav.contains("nextLink"), "a complete navigation page has no link: " + nav);
+		String expanded = get("/Product", Map.of("$expand", "accessories($top=0)")).body();
+		assertFalse(expanded.contains("nextLink"), "a complete expansion has no link: " + expanded);
+
+		// the guard does not disable paging: a page SHORTER than the result still links on
+		Response partial = get("/Product", Map.of("$top", "1"));
+		assertTrue(partial.body().contains("\"@odata.nextLink\""), partial.body());
+		assertTrue(get("/Product('p1')/accessories", Map.of("$top", "2")).body().contains("nextLink"),
+				"a partial navigation page still links on");
+		assertTrue(get("/Product", Map.of("$expand", "accessories($top=1)")).body().contains("nextLink"),
+				"a partial expansion still links on");
+	}
 }

@@ -1313,8 +1313,12 @@ public class ODataServlet extends HttpServlet {
 
 		QueryResult result = target.queryService().execute(query);
 		Map<String, ExpandPushdown> narrowed = result.pushedExpands();
-		boolean hasMore = result.entities().size() > top;
-		List<EObject> page = hasMore ? result.entities().subList(0, top) : result.entities();
+		// the peeked row never goes out; it only tells whether anything is LEFT. For $top=0 it
+		// tells nothing: the client asked for nothing and got nothing, so that empty page is
+		// complete — a link on it would be the very request that produced it (#157)
+		boolean peeked = result.entities().size() > top;
+		List<EObject> page = peeked ? result.entities().subList(0, top) : result.entities();
+		boolean hasMore = peeked && top > 0;
 
 		if (refs) {
 			StringBuilder json = envelopeHead(contextRoot(request) + "/$metadata#Collection($ref)");
@@ -2496,7 +2500,8 @@ public class ODataServlet extends HttpServlet {
 		int top = pageSize(request, response, limits.effectiveTop(option(request, "$top")));
 		List<?> rest = matched.subList(Math.min(skip, matched.size()), matched.size());
 		List<?> items = rest.subList(0, Math.min(top, rest.size()));
-		return new Page(items, matched.size(), rest.size() > top ? nextLink(request, skip + top) : null);
+		return new Page(items, matched.size(),
+				top > 0 && rest.size() > top ? nextLink(request, skip + top) : null); // #157
 	}
 
 	/**
@@ -2924,8 +2929,9 @@ public class ODataServlet extends HttpServlet {
 			error(response, 501, "the backend of '" + ODataJson.sanitize(setName) + "' does not support $apply");
 			return;
 		}
-		boolean hasMore = result.rows().size() > top;
-		List<Map<String, Object>> rows = hasMore ? result.rows().subList(0, top) : result.rows();
+		boolean peeked = result.rows().size() > top;
+		List<Map<String, Object>> rows = peeked ? result.rows().subList(0, top) : result.rows();
+		boolean hasMore = peeked && top > 0; // $top=0: a complete empty page, not a partial one (#157)
 		StringBuilder json = envelopeHead(contextRoot(request) + "/$metadata#" + setName);
 		if (result.totalCount() >= 0) {
 			envelopeCount(json, result.totalCount());
