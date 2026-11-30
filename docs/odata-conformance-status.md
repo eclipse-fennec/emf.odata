@@ -136,7 +136,7 @@ Details `manual/06-feature-matrix.md`).
 |---|---|---|
 | 1 | Service Document am Root | ✅ |
 | 2 | Daten gemäß [OData-JSON] | ✅ **behoben 2026-07-04**: Server antwortet mit `odata.metadata=minimal`-Semantik — berechenbare Control-Info (`@odata.type` nicht-abgeleiteter Typen, `@odata.id` bei Key im Payload) wird gemäß [OData-JSON] 4.5.8 WEGGELASSEN statt in falscher Form emittiert; Key-Properties bleiben immer im Payload. `#Ns.Type` für abgeleitete Typen folgt mit Vererbungs-Support |
-| 3 | **Server-Driven Paging bei partiellen Ergebnissen (`@odata.nextLink`)** | ✅ **behoben 2026-07-04**: Peek top+1, `$skip`-fortschreibender nextLink (Collections UND $apply-Rows); e2e-Roundtrip getestet |
+| 3 | **Server-Driven Paging bei partiellen Ergebnissen (`@odata.nextLink`)** | ✅ **behoben 2026-07-04**: Peek top+1, `$skip`-fortschreibender nextLink (Collections UND $apply-Rows); e2e-Roundtrip getestet. **Korrigiert 2026-11-30 (#157)**: `$top=0` ist eine VOLLSTÄNDIGE leere Seite — die gepeekte Zeile begründet dort kein partielles Ergebnis, der nextLink zeigte sonst auf den Request selbst (Endlosschleife beim paging-Client). Gilt für Entity-Sets, $apply-Rows, begangene Navigations-Collections und $expand |
 | 4 | `OData-Version`-Header | ✅ **verbessert 2026-07-04**: Antwort ist `4.01`, außer der Client pinnt `OData-MaxVersion: 4.0` (8.1.5-Negotiation) |
 | 5 | `Accept` / **`OData-MaxVersion`** Semantik | ✅ **behoben 2026-07-04**: MaxVersion validiert (4.0/4.01, sonst 400); Accept json/xml |
 | 6 | Extensibility-Regeln | 🟡 |

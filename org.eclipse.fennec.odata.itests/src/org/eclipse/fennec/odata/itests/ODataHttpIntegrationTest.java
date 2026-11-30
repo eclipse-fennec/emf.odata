@@ -579,6 +579,30 @@ public class ODataHttpIntegrationTest {
 		assertEquals(rows, seen.size(), "every paged row is visited exactly once across the pages");
 	}
 
+	@Test
+	@Order(23)
+	@DisplayName("#157: $top=0 answers a complete empty page — a paging client terminates")
+	void topZeroTerminates() throws Exception {
+		// the ordinary "how many are there?" request against a NON-empty set
+		HttpResponse<String> count = get("/Product?$top=0&$count=true");
+		assertEquals(200, count.statusCode(), count.body());
+		assertTrue(count.body().matches(".*\"@odata.count\":[1-9]\\d*.*"),
+				"the count is answered: " + count.body());
+		assertTrue(count.body().contains("\"value\":[]"), "nothing was asked for: " + count.body());
+		assertFalse(count.body().contains("nextLink"),
+				"a complete page carries no link to itself: " + count.body());
+
+		HttpResponse<String> applied = get("/Product?$apply=" + encode("aggregate($count as n)")
+				+ "&$top=0&$count=true");
+		assertEquals(200, applied.statusCode(), applied.body());
+		assertFalse(applied.body().contains("nextLink"), "the same on the $apply path: " + applied.body());
+
+		// the guard has not disabled paging: a page shorter than the result still links on
+		HttpResponse<String> partial = get("/Product?$top=1");
+		assertEquals(200, partial.statusCode(), partial.body());
+		assertTrue(partial.body().contains("\"@odata.nextLink\""), partial.body());
+	}
+
 	/** The nextLink relative to BASE (it may be absolute or already relative). */
 	private static String relativeNextLink(String nextLink) {
 		int odata = nextLink.indexOf("/odata");
