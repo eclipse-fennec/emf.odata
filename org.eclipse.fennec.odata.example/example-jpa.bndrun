@@ -84,6 +84,7 @@
 	org.eclipse.fennec.odata.ocl.evaluator;version=snapshot,\
 	org.eclipse.fennec.odata.operation.api;version=snapshot,\
 	org.eclipse.fennec.odata.persistence.api;version=snapshot,\
+	org.eclipse.fennec.odata.protocol.api;version=snapshot,\
 	org.eclipse.fennec.odata.persistence;version=snapshot,\
 	org.eclipse.fennec.odata.query;version=snapshot,\
 	org.eclipse.fennec.odata.runtime;version=snapshot,\

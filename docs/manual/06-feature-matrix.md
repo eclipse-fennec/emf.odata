@@ -134,6 +134,7 @@ Spec documents (OASIS OData **v4.01**):
 | OData-JSON payloads, `odata.metadata=minimal` (default) | ✅ | JSON Format §3 |
 | `odata.metadata=full` / `none` (via Accept / `$format`) | ✅ (real `none`: no context/discriminators; ETag pinned to the minimal form) | JSON Format §3.1 |
 | `OData-Version` / `OData-MaxVersion` negotiation (4.0/4.01) | ✅ | Protocol §8.1.5/8.2.6 |
+| Implemented versions, spec IRIs and conformance level as API + service properties | ✅ | `ODataVersions`, `odata.versions`/`odata.conforms.to` (ADR-0012) |
 | Server-driven paging `@odata.nextLink` (entity sets, navigation collections, `nav@odata.nextLink` in `$expand`) | ✅ | Protocol §11.2.5.7 |
 | `#Ns.Type` discriminator for derived types | ✅ | JSON Format §4.5.8 |
 | `IEEE754Compatible=true` (Int64/Decimal as strings: values, `@odata.count`, `$apply` rows; Content-Type echo; payload decode) | ✅ (client opt-in `ieee754()`) | JSON Format §4.3/§8.1 |

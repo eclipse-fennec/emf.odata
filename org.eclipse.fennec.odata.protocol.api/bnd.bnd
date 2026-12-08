@@ -1,0 +1,2 @@
+Bundle-Name: Fennec OData Protocol API
+Bundle-Description: The protocol facts of this server as public API (#162): the OData versions it implements, the canonical OASIS specification IRIs for them, and the conformance level it claims — so an in-process consumer (a DCAT catalogue stating dct:conformsTo, say) can read them instead of hardcoding them or fetching $metadata over HTTP. Constants only: no EMF, no servlet, no uses constraints.

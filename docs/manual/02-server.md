@@ -403,6 +403,48 @@ running, then the result exactly once as an `application/http` message (after th
 `DELETE` on the monitor cancels: a still-running execution is interrupted (best effort) and
 the result is discarded. Bounded LRU parking (unclaimed monitors age out, cancelled).
 
+## What the service says it implements
+
+The versions a root implements are the server's own fact, and it states them in three
+places that cannot drift apart — they are all read from one constant class,
+`ODataVersions` in `org.eclipse.fennec.odata.protocol.api`:
+
+- on the wire: `OData-Version: 4.01` unless the client pins `OData-MaxVersion: 4.0`, and a
+  **400** for any other `OData-MaxVersion` ([OData-Protocol] 8.1.5/8.2.6);
+- in `$metadata`: `Org.OData.Core.V1.ODataVersions = "4.0 4.01"` and
+  `Org.OData.Capabilities.V1.ConformanceLevel = Advanced` on the entity container;
+- in the OSGi service registry, as properties of every servlet registration:
+
+| Service property | Value |
+|---|---|
+| `odata.versions` | `String[] { "4.0", "4.01" }` |
+| `odata.conforms.to` | `String[]` of the canonical OASIS specification IRIs — what a DCAT catalogue puts in `dct:conformsTo` |
+| `odata.conformance.level` | `Advanced` |
+
+An in-process consumer therefore has two ways to learn this without fetching `$metadata`
+over HTTP. Either read the constants:
+
+```java
+List<String> versions = ODataVersions.SUPPORTED;            // [4.0, 4.01]
+List<String> iris     = ODataVersions.SPECIFICATIONS;       // the dct:conformsTo values
+String       iri      = ODataVersions.specification("4.01").orElseThrow();
+```
+
+…or read them per service root from the registry, with no package dependency at all — the
+same registration carries `osgi.http.whiteboard.servlet.pattern`, so the facts can be
+attributed to the root they belong to:
+
+```java
+ServiceReference<?>[] roots = context.getServiceReferences(
+        "jakarta.servlet.Servlet", "(odata.versions=*)");
+String[] conformsTo = (String[]) roots[0].getProperty("odata.conforms.to");
+```
+
+**One caveat.** Component properties rank below Configuration Admin in the OSGi property
+precedence ([OSGi Cmpn] 112.6), so a configuration of `org.eclipse.fennec.odata.servlet`
+could in principle override these three and make the registry disagree with the wire.
+Don't — nothing in this server does.
+
 ## Backend configuration
 
 | Setting | PID | Default |

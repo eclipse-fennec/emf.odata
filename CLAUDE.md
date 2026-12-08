@@ -78,6 +78,7 @@ Bundle roles in short (16 bundles; `docs/odata-architecture.md` has the full tab
 | `persistence` | backend-neutral command + repository backends over the Fennec persistence SPI (JPA and Mongo), full pushdown |
 | `runtime` | `ODataServlet`, `ODataRequestFilter`, `RequestLimits`, `EntityShaper`, `ODataJson`, batch/async/delta dispatchers |
 | `wire.api` | `WireProfile` SPI — OData dialects (e.g. OGC SensorThings) as configuration (ADR-0010) |
+| `protocol.api` | constants only: the OData versions this server implements, their canonical OASIS spec IRIs, the conformance level — plus the matching `odata.versions`/`odata.conforms.to`/`odata.conformance.level` servlet service properties (ADR-0012) |
 | `client` | `ODataClient` + fluent `EntitySetRequest`, reads foreign `$metadata` through the same CSDL read path |
 
 ### Invariants that must not be broken

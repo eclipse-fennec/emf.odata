@@ -13,7 +13,9 @@
 package org.eclipse.fennec.odata.itests;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
@@ -37,6 +39,7 @@ import org.eclipse.emf.ecore.resource.ResourceSet;
 import org.eclipse.emf.ecore.resource.impl.ResourceSetImpl;
 import org.eclipse.emf.ecore.xmi.impl.XMIResourceFactoryImpl;
 import org.eclipse.fennec.emf.osgi.helper.EcoreHelper;
+import org.eclipse.fennec.odata.protocol.api.ODataVersions;
 import org.eclipse.fennec.odata.wire.api.ControlNames;
 import org.eclipse.fennec.odata.wire.api.WireProfile;
 import org.junit.jupiter.api.AfterAll;
@@ -321,5 +324,37 @@ public class ODataServiceRootIntegrationTest {
 		awaitStatus(ROOT + "/Products", 404);
 		servletConfiguration.update(servletProperties);
 		awaitStatus(ROOT + "/Products", 200);
+	}
+
+	@Test
+	@Order(7)
+	@DisplayName("#162: the root publishes its OData versions and conformsTo as service properties")
+	void publishesProtocolFactsAsServiceProperties(@InjectBundleContext BundleContext context)
+			throws Exception {
+		ServiceReference<?>[] servlets = context.getServiceReferences("jakarta.servlet.Servlet",
+				"(osgi.http.whiteboard.servlet.pattern=/atlas/shop/*)");
+		assertTrue(servlets != null && servlets.length == 1,
+				"exactly one servlet is registered for the configured root");
+		ServiceReference<?> root = servlets[0];
+
+		// a repeated name in @Component(property=...) is a String[] ([OSGi Cmpn] 112.4.6)
+		assertArrayEquals(ODataVersions.SUPPORTED.toArray(new String[0]),
+				(String[]) root.getProperty(ODataVersions.VERSIONS_PROPERTY),
+				"the versions a consumer reads from the registry");
+		assertArrayEquals(ODataVersions.SPECIFICATIONS.toArray(new String[0]),
+				(String[]) root.getProperty(ODataVersions.CONFORMS_TO_PROPERTY),
+				"the specification IRIs for dct:conformsTo");
+		assertEquals(ODataVersions.CONFORMANCE_LEVEL,
+				root.getProperty(ODataVersions.CONFORMANCE_LEVEL_PROPERTY));
+
+		// and the registry does not get to disagree with the wire: same versions, same level
+		HttpResponse<String> metadata = get(ROOT + "/$metadata");
+		assertEquals(ODataVersions.MAXIMUM,
+				metadata.headers().firstValue("OData-Version").orElse(null));
+		assertTrue(metadata.body().contains(ODataVersions.VERSIONS_ANNOTATION),
+				"$metadata advertises the same versions: " + metadata.body());
+		assertTrue(metadata.body().contains(ODataVersions.CONFORMANCE_LEVEL_ENUM_MEMBER),
+				"$metadata advertises the same conformance level: " + metadata.body());
+		assertNotNull(ODataVersions.specification(ODataVersions.MAXIMUM).orElse(null));
 	}
 }
