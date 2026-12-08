@@ -15,9 +15,12 @@ package org.eclipse.fennec.odata.protocol.api;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -89,5 +92,98 @@ public class ODataVersionsTest {
 	void publishedListsAreImmutable() {
 		assertSame(ODataVersions.SUPPORTED, List.copyOf(ODataVersions.SUPPORTED));
 		assertSame(ODataVersions.SPECIFICATIONS, List.copyOf(ODataVersions.SPECIFICATIONS));
+	}
+
+	// --- #164: a configuration can replace the properties, and must not do so silently ---
+
+	/** The component properties of a root that nobody reconfigured. */
+	private static Map<String, Object> published() {
+		Map<String, Object> properties = new HashMap<>();
+		properties.put(ODataVersions.VERSIONS_PROPERTY,
+				ODataVersions.SUPPORTED.toArray(new String[0]));
+		properties.put(ODataVersions.CONFORMS_TO_PROPERTY,
+				ODataVersions.SPECIFICATIONS.toArray(new String[0]));
+		properties.put(ODataVersions.CONFORMANCE_LEVEL_PROPERTY, ODataVersions.CONFORMANCE_LEVEL);
+		return properties;
+	}
+
+	@Test
+	@DisplayName("#164: the untouched component properties of a root are not an override")
+	void publishedPropertiesAreNotAnOverride() {
+		assertEquals(List.of(), ODataVersions.overrides(published()));
+		assertEquals(List.of(), ODataVersions.overrides(Map.of()), "nothing published, nothing to contradict");
+		assertEquals(List.of(), ODataVersions.overrides(null));
+	}
+
+	@Test
+	@DisplayName("#164: a configuration that drops a version is reported, with both values")
+	void aNarrowedVersionListIsReported() {
+		Map<String, Object> properties = published();
+		properties.put(ODataVersions.VERSIONS_PROPERTY, new String[] { "4.0" });
+
+		List<ODataVersions.FactOverride> overrides = ODataVersions.overrides(properties);
+		assertEquals(1, overrides.size(), "only the contradicted property is reported");
+		ODataVersions.FactOverride override = overrides.get(0);
+		assertEquals(ODataVersions.VERSIONS_PROPERTY, override.property());
+		assertEquals(List.of("4.0"), override.configured());
+		assertEquals(ODataVersions.SUPPORTED, override.published());
+
+		String message = override.describe();
+		assertTrue(message.contains(ODataVersions.VERSIONS_PROPERTY), message);
+		assertTrue(message.contains("[4.0]") && message.contains("[4.0, 4.01]"),
+				"names what it now says AND what the server implements: " + message);
+	}
+
+	@Test
+	@DisplayName("#164: a foreign conformsTo and a wrong conformance level are both reported")
+	void everyContradictedPropertyIsReported() {
+		Map<String, Object> properties = published();
+		properties.put(ODataVersions.CONFORMS_TO_PROPERTY,
+				new String[] { "https://example.invalid/not-odata" });
+		properties.put(ODataVersions.CONFORMANCE_LEVEL_PROPERTY, "Minimal");
+
+		List<String> reported = ODataVersions.overrides(properties).stream()
+				.map(ODataVersions.FactOverride::property).toList();
+		assertEquals(List.of(ODataVersions.CONFORMS_TO_PROPERTY,
+				ODataVersions.CONFORMANCE_LEVEL_PROPERTY), reported,
+				"both, in a fixed order so a root's warnings do not shuffle");
+	}
+
+	@Test
+	@DisplayName("#164: restating a fact in another shape is not an override")
+	void anEquivalentShapeIsNotAnOverride() {
+		Map<String, Object> single = published();
+		single.put(ODataVersions.VERSIONS_PROPERTY, "4.0 4.01");
+		assertEquals(List.of(), ODataVersions.overrides(single), "one space-separated string");
+
+		Map<String, Object> commas = published();
+		commas.put(ODataVersions.VERSIONS_PROPERTY, "4.0,4.01");
+		assertEquals(List.of(), ODataVersions.overrides(commas), "one comma-separated string");
+
+		Map<String, Object> collection = published();
+		collection.put(ODataVersions.CONFORMS_TO_PROPERTY, ODataVersions.SPECIFICATIONS);
+		assertEquals(List.of(), ODataVersions.overrides(collection), "a Collection, not an array");
+	}
+
+	@Test
+	@DisplayName("#164: an emptied property contradicts the facts and is reported")
+	void anEmptiedPropertyIsAnOverride() {
+		Map<String, Object> properties = published();
+		properties.put(ODataVersions.VERSIONS_PROPERTY, new String[0]);
+		assertEquals(1, ODataVersions.overrides(properties).size());
+
+		properties = published();
+		properties.put(ODataVersions.CONFORMANCE_LEVEL_PROPERTY, "   ");
+		assertEquals(1, ODataVersions.overrides(properties).size());
+	}
+
+	@Test
+	@DisplayName("#164: a reported override cannot be mutated through its lists")
+	void reportedOverridesAreImmutable() {
+		Map<String, Object> properties = published();
+		properties.put(ODataVersions.VERSIONS_PROPERTY, new String[] { "4.0" });
+		ODataVersions.FactOverride override = ODataVersions.overrides(properties).get(0);
+		assertThrows(UnsupportedOperationException.class, () -> override.configured().clear());
+		assertThrows(UnsupportedOperationException.class, () -> override.published().clear());
 	}
 }

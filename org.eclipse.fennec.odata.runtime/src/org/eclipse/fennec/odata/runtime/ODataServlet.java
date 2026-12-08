@@ -306,6 +306,27 @@ public class ODataServlet extends HttpServlet {
 		int inflight = intConfig(configuration, "odata.max.async.inflight", DEFAULT_MAX_ASYNC_INFLIGHT);
 		asyncInflight = inflight > 0 ? new Semaphore(inflight) : null;
 		maxAsyncMonitors = intConfig(configuration, "odata.max.async.monitors", DEFAULT_MAX_ASYNC_MONITORS);
+		warnAboutOverriddenFacts(configuration);
+	}
+
+	/**
+	 * Warns when a configuration replaced one of the protocol facts this root publishes (#164).
+	 *
+	 * <p>The three properties are declared on the component, so Configuration Admin outranks
+	 * them ([OSGi Cmpn] 112.6) — and overriding one changes NOTHING about the versions this
+	 * server negotiates or writes into {@code $metadata}. The root would then tell an
+	 * in-process consumer (typically the one building a public catalogue entry) something it
+	 * does not do. DS gives configuration that precedence by specification and that is right,
+	 * so this detects rather than prevents.
+	 *
+	 * <p>This is the only hook needed: the component declares no {@code modified} method, so a
+	 * configuration change deactivates and reactivates it ([OSGi Cmpn] 112.7.1.3) and activate
+	 * runs again with the new properties.
+	 */
+	private void warnAboutOverriddenFacts(Map<String, Object> configuration) {
+		for (ODataVersions.FactOverride override : ODataVersions.overrides(configuration)) {
+			LOGGER.log(System.Logger.Level.WARNING, override.describe());
+		}
 	}
 
 	private static int intConfig(Map<String, Object> configuration, String key, int fallback) {

@@ -29,7 +29,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Hashtable;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.eclipse.emf.ecore.EClass;
 import org.eclipse.emf.ecore.EObject;
@@ -92,10 +94,13 @@ public class ODataServiceRootIntegrationTest {
 	private Path dataDirectory;
 	private Configuration servletConfiguration;
 	private Hashtable<String, Object> servletProperties;
+	/** The framework's context, kept for the helpers below (injection is per method). */
+	private BundleContext bundleContext;
 
 	@BeforeAll
 	void setUpStack(@InjectBundleContext BundleContext context,
 			@InjectService ConfigurationAdmin configurationAdmin) throws Exception {
+		bundleContext = context;
 		ecoreHelper = new EcoreHelper();
 		shop = ecoreHelper.loadEcore(SHOP_ECORE, ODataServiceRootIntegrationTest.class);
 		foreign = ecoreHelper.loadEcore(FOREIGN_ECORE, ODataServiceRootIntegrationTest.class);
@@ -356,5 +361,80 @@ public class ODataServiceRootIntegrationTest {
 		assertTrue(metadata.body().contains(ODataVersions.CONFORMANCE_LEVEL_ENUM_MEMBER),
 				"$metadata advertises the same conformance level: " + metadata.body());
 		assertNotNull(ODataVersions.specification(ODataVersions.MAXIMUM).orElse(null));
+	}
+
+	@Test
+	@Order(8)
+	@DisplayName("#164: a configuration CAN override those properties — the wire does not follow")
+	void configurationOverridesThePublishedFacts() throws Exception {
+		Hashtable<String, Object> overridden = new Hashtable<>(servletProperties);
+		overridden.put(ODataVersions.VERSIONS_PROPERTY, new String[] { "4.0" });
+		overridden.put(ODataVersions.CONFORMANCE_LEVEL_PROPERTY, "Minimal");
+		servletConfiguration.update(overridden);
+		try {
+			awaitProperty("/atlas/shop/*", ODataVersions.CONFORMANCE_LEVEL_PROPERTY, "Minimal");
+			ServiceReference<?> root = odataServlet("/atlas/shop/*");
+
+			// Configuration Admin outranks the component property ([OSGi Cmpn] 112.6) — this is
+			// DS working as specified, and the reason #164 is detected rather than prevented
+			assertArrayEquals(new String[] { "4.0" },
+					(String[]) root.getProperty(ODataVersions.VERSIONS_PROPERTY));
+			assertEquals("Minimal", root.getProperty(ODataVersions.CONFORMANCE_LEVEL_PROPERTY));
+
+			// ...and NOTHING about the server changed: this is exactly the silent disagreement
+			HttpResponse<String> metadata = get(ROOT + "/$metadata");
+			assertEquals(ODataVersions.MAXIMUM,
+					metadata.headers().firstValue("OData-Version").orElse(null),
+					"still negotiates 4.01 although the registry now says 4.0 only");
+			assertTrue(metadata.body().contains(ODataVersions.VERSIONS_ANNOTATION), metadata.body());
+			assertTrue(metadata.body().contains(ODataVersions.CONFORMANCE_LEVEL_ENUM_MEMBER),
+					"still claims Advanced although the registry now says Minimal");
+
+			// the guard sees it in the very properties the root was activated with, and names both
+			List<ODataVersions.FactOverride> overrides = ODataVersions.overrides(propertiesOf(root));
+			assertEquals(List.of(ODataVersions.VERSIONS_PROPERTY,
+					ODataVersions.CONFORMANCE_LEVEL_PROPERTY),
+					overrides.stream().map(ODataVersions.FactOverride::property).toList(),
+					"the untouched odata.conforms.to is not reported");
+			assertTrue(overrides.get(0).describe().contains("[4.0, 4.01]"),
+					overrides.get(0).describe());
+		} finally {
+			servletConfiguration.update(servletProperties);
+			awaitProperty("/atlas/shop/*", ODataVersions.CONFORMANCE_LEVEL_PROPERTY,
+					ODataVersions.CONFORMANCE_LEVEL);
+		}
+	}
+
+	/** The one OData servlet registered for a whiteboard pattern. */
+	private ServiceReference<?> odataServlet(String pattern) throws Exception {
+		ServiceReference<?>[] servlets = bundleContext.getServiceReferences(
+				"jakarta.servlet.Servlet",
+				"(osgi.http.whiteboard.servlet.pattern=" + pattern + ")");
+		assertTrue(servlets != null && servlets.length == 1,
+				"exactly one servlet is registered for " + pattern);
+		return servlets[0];
+	}
+
+	private static Map<String, Object> propertiesOf(ServiceReference<?> reference) {
+		Map<String, Object> properties = new LinkedHashMap<>();
+		for (String key : reference.getPropertyKeys()) {
+			properties.put(key, reference.getProperty(key));
+		}
+		return properties;
+	}
+
+	/** Waits until the servlet of a pattern carries the expected value (reactivation is async). */
+	private void awaitProperty(String pattern, String key, Object expected) throws Exception {
+		for (int attempt = 0; attempt < 100; attempt++) {
+			ServiceReference<?>[] servlets = bundleContext.getServiceReferences(
+					"jakarta.servlet.Servlet",
+					"(osgi.http.whiteboard.servlet.pattern=" + pattern + ")");
+			if (servlets != null && servlets.length == 1
+					&& expected.equals(servlets[0].getProperty(key))) {
+				return;
+			}
+			Thread.sleep(100);
+		}
+		throw new AssertionError(key + " never became " + expected + " on " + pattern);
 	}
 }

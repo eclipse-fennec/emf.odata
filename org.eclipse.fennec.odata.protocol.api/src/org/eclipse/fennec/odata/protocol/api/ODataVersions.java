@@ -12,6 +12,9 @@
  */
 package org.eclipse.fennec.odata.protocol.api;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -105,6 +108,12 @@ public final class ODataVersions {
 	private static final Map<String, String> BY_VERSION =
 			Map.of(V4_0, SPECIFICATION_V4_0, V4_01, SPECIFICATION_V4_01);
 
+	/** The published facts, keyed by the service property that carries each (#164). */
+	private static final Map<String, List<String>> PUBLISHED = Map.of(
+			VERSIONS_PROPERTY, SUPPORTED,
+			CONFORMS_TO_PROPERTY, SPECIFICATIONS,
+			CONFORMANCE_LEVEL_PROPERTY, List.of(CONFORMANCE_LEVEL));
+
 	private ODataVersions() {
 	}
 
@@ -128,5 +137,94 @@ public final class ODataVersions {
 	public static Optional<String> specification(String version) {
 		return version == null ? Optional.empty()
 				: Optional.ofNullable(BY_VERSION.get(version.trim()));
+	}
+
+	/**
+	 * A published fact that a service root's component properties no longer state correctly,
+	 * because a configuration replaced the property (#164).
+	 *
+	 * @param property   the service property, one of {@link #VERSIONS_PROPERTY},
+	 *                   {@link #CONFORMS_TO_PROPERTY}, {@link #CONFORMANCE_LEVEL_PROPERTY}
+	 * @param configured what the component properties now say, normalized
+	 * @param published  what the server actually implements
+	 */
+	public record FactOverride(String property, List<String> configured, List<String> published) {
+
+		public FactOverride {
+			configured = List.copyOf(configured);
+			published = List.copyOf(published);
+		}
+
+		/**
+		 * The warning to log, written once here so every server that publishes these properties
+		 * says the same thing.
+		 *
+		 * @return a self-contained, actionable sentence naming both values
+		 */
+		public String describe() {
+			return "configuration overrides the service property '" + property + "': it now says "
+					+ configured + ", but this server implements " + published
+					+ " on the wire and in $metadata. A configuration replaces a component"
+					+ " property ([OSGi Cmpn] 112.6) without changing what the server does, so"
+					+ " consumers reading it from the service registry are told something untrue."
+					+ " Remove '" + property + "' from the service root's configuration and set it"
+					+ " on the consuming side instead.";
+		}
+	}
+
+	/**
+	 * Finds the published facts that the given component properties contradict (#164).
+	 *
+	 * <p>Configuration Admin outranks component properties ([OSGi Cmpn] 112.6), so a server
+	 * cannot refuse such an override — but it need not accept it silently. A root passes the
+	 * properties map its activate method receives; the result is what to warn about.
+	 *
+	 * <p>A value is read leniently: a {@code String[]}, a {@code Collection}, or one string
+	 * holding several comma- or whitespace-separated items all compare equal to the same list,
+	 * so restating a fact in another shape is not reported. A property that is ABSENT is not an
+	 * override — it means the root never published it, which is visible to the consumer as a
+	 * missing property rather than as a false one.
+	 *
+	 * @param componentProperties the component properties of a service root, may be {@code null}
+	 * @return the contradicted facts, empty when the properties agree with this class
+	 */
+	public static List<FactOverride> overrides(Map<String, ?> componentProperties) {
+		if (componentProperties == null) {
+			return List.of();
+		}
+		List<FactOverride> overrides = new ArrayList<>();
+		// iterated in a fixed order, so the warnings of a root do not shuffle between restarts
+		for (String property : List.of(VERSIONS_PROPERTY, CONFORMS_TO_PROPERTY,
+				CONFORMANCE_LEVEL_PROPERTY)) {
+			Object value = componentProperties.get(property);
+			if (value == null) {
+				continue;
+			}
+			List<String> configured = items(value);
+			List<String> published = PUBLISHED.get(property);
+			if (!published.equals(configured)) {
+				overrides.add(new FactOverride(property, configured, published));
+			}
+		}
+		return List.copyOf(overrides);
+	}
+
+	/** Normalizes a service-property value to the list of items it names. */
+	private static List<String> items(Object value) {
+		Collection<?> raw = value instanceof Collection<?> collection ? collection
+				: value instanceof Object[] array ? Arrays.asList(array)
+				: List.of(value);
+		List<String> items = new ArrayList<>();
+		for (Object item : raw) {
+			if (item == null) {
+				continue;
+			}
+			for (String token : String.valueOf(item).split("[,\\s]+")) {
+				if (!token.isBlank()) {
+					items.add(token.trim());
+				}
+			}
+		}
+		return items;
 	}
 }

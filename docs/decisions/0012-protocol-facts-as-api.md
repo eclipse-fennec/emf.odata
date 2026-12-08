@@ -3,8 +3,8 @@
 | Feld     | Wert                                                                          |
 |----------|-------------------------------------------------------------------------------|
 | Status   | Akzeptiert                                                                    |
-| Datum    | 2026-12-08                                                                    |
-| Betrifft | emf.odata#162 (data.atlas#47); neues Bundle `odata.protocol.api`, `ODataServlet`, `DeltaDispatcher` |
+| Datum    | 2026-12-08 (Abschnitt 4 nachgetragen am 2026-12-08, #164)                     |
+| Betrifft | emf.odata#162, #164 (data.atlas#47); neues Bundle `odata.protocol.api`, `ODataServlet`, `DeltaDispatcher` |
 
 ## Kontext
 
@@ -83,10 +83,31 @@ Konsument findet die Root über die Whiteboard-Properties derselben Registrierun
 (`osgi.http.whiteboard.servlet.pattern`).
 
 **Grenze:** Komponenten-Properties stehen in der Property-Präzedenz UNTER Configuration
-Admin ([OSGi Cmpn] 112.6). Eine Konfiguration der Servlet-PID könnte sie also überschreiben
-und den Server über sich selbst lügen lassen. Das ist kein Schutzproblem (wer die
-Konfiguration schreibt, betreibt den Server), aber es ist dokumentiert — nichts in diesem
-Server tut es.
+Admin ([OSGi Cmpn] 112.6). Eine Konfiguration der Servlet-PID überschreibt sie also — und
+ändert nichts an dem, was der Server aushandelt oder in `$metadata` schreibt. Die Root
+erzählt dann genau dem Konsumenten etwas Falsches, für den diese Properties existieren.
+
+### 4. Erkennen, nicht verhindern (#164)
+
+Verhindern geht nicht: die Präzedenz ist Spezifikation, und sie ist richtig so. Also prüft
+`ODataServlet` beim Activate die drei Properties gegen die Konstanten und **warnt** mit
+Key, konfiguriertem und implementiertem Wert. Ein zweiter Hook ist nicht nötig: die
+Komponente deklariert kein `modified`, eine Konfigurationsänderung deaktiviert und
+reaktiviert sie also ([OSGi Cmpn] 112.7.1.3), und Activate läuft erneut.
+
+Die Prüfung selbst liegt in `ODataVersions.overrides(Map)` und nicht im Servlet — dieselbe
+Property-Form wird in `emf.ogc.features` wiederverwendet, und der zurückgegebene
+`FactOverride` bringt seinen Text in `describe()` mit, damit beide Server dasselbe sagen.
+Eine andere Schreibweise desselben Fakts (`"4.0 4.01"`, `"4.0,4.01"`, `String[]`,
+`Collection`) ist keine Abweichung; ein FEHLENDES Property ist auch keine — es heißt, die
+Root hat nie etwas veröffentlicht, und das sieht der Konsument als fehlendes Property statt
+als falsches.
+
+Der Weg dorthin ist Alltag, nicht Böswilligkeit: in data.atlas reichte der Endpoint-
+Konfigurator alle `odata.*`-Keys seiner eigenen PID in die Servlet-Factory-Konfiguration
+durch (Limits und CORS gehören dort hin). `odata.conforms.to` auf der Publikations-PID ist
+der vorgesehene Weg, im Katalog etwas anderes zu sagen — derselbe String auf der
+Servlet-PID lässt den Server sich selbst falsch melden. Eine PID Unterschied.
 
 ## Konsequenzen
 
@@ -97,6 +118,9 @@ Server tut es.
   Der Unit-Test des Bundles hält die Konstanten gegeneinander konsistent (jede Version hat
   genau ein IRI, die Annotation IST die Liste, `MAXIMUM` ist die höchste); der Integrationstest
   hält die Registry gegen die Leitung.
+* Der Integrationstest deckt jetzt BEIDE Fälle ab: die unkonfigurierte Root, in der
+  Registry und Leitung übereinstimmen, und die konfigurierte, in der sie das nachweislich
+  nicht tun — vorher prüfte er die Invariante nur dort, wo sie ohnehin gilt.
 * 16 Produktions-Bundles statt 15. Der Preis für ein Bundle dieser Größe ist ein Eintrag in
   jedem `.bndrun` — dafür bleibt die Abhängigkeitsrichtung sauber: `runtime` → `protocol.api`,
   und sonst niemand.

@@ -73,6 +73,7 @@ import org.eclipse.fennec.odata.csdl.ODataAnnotationConstants;
 import org.eclipse.fennec.odata.persistence.api.MediaService;
 import org.eclipse.fennec.odata.persistence.api.WriteService;
 import org.eclipse.fennec.odata.operation.api.ODataOperationHandler;
+import org.eclipse.fennec.odata.protocol.api.ODataVersions;
 import org.eclipse.fennec.odata.ocl.evaluator.OclEvaluator;
 import org.eclipse.fennec.odata.query.OrderBySegment;
 import org.eclipse.fennec.odata.wire.api.ControlNames;
@@ -1462,6 +1463,74 @@ class ODataServletTest {
 		} finally {
 			logger.removeHandler(capture);
 		}
+	}
+
+	/** Collects WARNING+ messages of one logger for the duration of {@code work}. */
+	private static List<String> warningsWhile(String loggerName, Runnable work) {
+		Logger logger = Logger.getLogger(loggerName);
+		List<String> warnings = new CopyOnWriteArrayList<>();
+		Handler capture = new Handler() {
+			@Override
+			public void publish(LogRecord record) {
+				if (record.getLevel().intValue() >= Level.WARNING.intValue()) {
+					warnings.add(record.getMessage());
+				}
+			}
+
+			@Override
+			public void flush() {
+			}
+
+			@Override
+			public void close() {
+			}
+		};
+		logger.addHandler(capture);
+		try {
+			work.run();
+		} finally {
+			logger.removeHandler(capture);
+		}
+		return warnings;
+	}
+
+	@Test
+	@DisplayName("#164: a configuration that overrides a published protocol fact is warned about")
+	void overriddenProtocolFactsWarn() {
+		// DS hands activate the MERGED component properties ([OSGi Cmpn] 112.6), so an override
+		// of the component property arrives here looking exactly like this
+		List<String> warnings = warningsWhile(ODataServlet.class.getName(),
+				() -> new ODataServlet().activate(new HashMap<>(Map.of(
+						ODataVersions.VERSIONS_PROPERTY, new String[] { "4.0" },
+						ODataVersions.CONFORMS_TO_PROPERTY,
+						ODataVersions.SPECIFICATIONS.toArray(new String[0]),
+						ODataVersions.CONFORMANCE_LEVEL_PROPERTY, "Minimal"))));
+
+		assertEquals(2, warnings.size(), "one per contradicted fact, not for the untouched one: " + warnings);
+		assertTrue(warnings.get(0).contains(ODataVersions.VERSIONS_PROPERTY), warnings.get(0));
+		assertTrue(warnings.get(0).contains("[4.0]") && warnings.get(0).contains("[4.0, 4.01]"),
+				"names both the configured and the implemented value: " + warnings.get(0));
+		assertTrue(warnings.get(1).contains(ODataVersions.CONFORMANCE_LEVEL_PROPERTY)
+				&& warnings.get(1).contains("Minimal"), warnings.get(1));
+	}
+
+	@Test
+	@DisplayName("#164: an ordinary root activates without a word about its protocol facts")
+	void untouchedProtocolFactsAreSilent() {
+		List<String> fromComponentProperties = warningsWhile(ODataServlet.class.getName(),
+				() -> new ODataServlet().activate(new HashMap<>(Map.of(
+						ODataVersions.VERSIONS_PROPERTY,
+						ODataVersions.SUPPORTED.toArray(new String[0]),
+						ODataVersions.CONFORMS_TO_PROPERTY,
+						ODataVersions.SPECIFICATIONS.toArray(new String[0]),
+						ODataVersions.CONFORMANCE_LEVEL_PROPERTY,
+						ODataVersions.CONFORMANCE_LEVEL))));
+		assertTrue(fromComponentProperties.isEmpty(),
+				"the component's own properties are not an override: " + fromComponentProperties);
+
+		List<String> plain = warningsWhile(ODataServlet.class.getName(),
+				() -> new ODataServlet().activate(Map.of("odata.cors.origin", "*")));
+		assertTrue(plain.isEmpty(), "an unrelated configuration key says nothing: " + plain);
 	}
 
 	@Test

@@ -440,10 +440,33 @@ ServiceReference<?>[] roots = context.getServiceReferences(
 String[] conformsTo = (String[]) roots[0].getProperty("odata.conforms.to");
 ```
 
-**One caveat.** Component properties rank below Configuration Admin in the OSGi property
-precedence ([OSGi Cmpn] 112.6), so a configuration of `org.eclipse.fennec.odata.servlet`
-could in principle override these three and make the registry disagree with the wire.
-Don't — nothing in this server does.
+**One caveat, and what the server does about it.** Component properties rank below
+Configuration Admin in the OSGi property precedence ([OSGi Cmpn] 112.6), so a configuration
+of `org.eclipse.fennec.odata.servlet` carrying one of these three keys replaces the service
+property — and changes nothing about the versions the server negotiates or writes into
+`$metadata`. The root would then tell a consumer something it does not do, which matters
+most for exactly the consumer these properties exist for: the one building a public
+catalogue entry.
+
+The server cannot refuse the override (DS gives configuration that precedence by
+specification, and that is right), so it detects it instead: on activation each of the
+three is compared against what the server implements, and a mismatch is logged as a
+**warning** naming the key, the configured value and the implemented one.
+
+```
+WARNING  configuration overrides the service property 'odata.versions': it now says
+         [4.0], but this server implements [4.0, 4.01] on the wire and in $metadata. …
+```
+
+Restating a fact in a different shape is not a mismatch — `"4.0 4.01"`, `"4.0,4.01"`, a
+`String[]` and a `Collection` all compare equal. The check is reusable by any server that
+publishes the same properties: `ODataVersions.overrides(componentProperties)` returns the
+contradicted facts, each with a ready `describe()` message.
+
+Watch for this when a deployment passes its own `odata.*` keys through into the servlet's
+factory configuration — `odata.conforms.to` on a DCAT **publication** PID is a supported
+way to state something else in a catalogue, while the same key on the **servlet** PID makes
+the server misreport itself.
 
 ## Backend configuration
 
