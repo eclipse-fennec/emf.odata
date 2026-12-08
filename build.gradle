@@ -144,6 +144,7 @@ subprojects {
     // ratio: enough headroom for honest refactoring, trips on a lost test class. Measured then:
     // csdl .90, jpa .86, runtime .84, inmemory .83, client .79, codec.json .77,
     // vocabularies .64, query .56, persistence.api .47. Ratchet upward as coverage rises.
+    // protocol.api added 2026-12-08 (#162): constants + their invariants, measured 1.00.
     def coverageFloorBundles = [
             'org.eclipse.fennec.odata.query'               : 0.45,
             'org.eclipse.fennec.odata.runtime'             : 0.75,
@@ -155,6 +156,7 @@ subprojects {
             'org.eclipse.fennec.odata.codec.json'          : 0.65,
             'org.eclipse.fennec.odata.client'              : 0.70,
             'org.eclipse.fennec.odata.vocabularies'        : 0.55,
+            'org.eclipse.fennec.odata.protocol.api'        : 0.90,
     ]
     afterEvaluate {
         def floor = coverageFloorBundles[project.name]

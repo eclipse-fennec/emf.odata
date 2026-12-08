@@ -90,6 +90,7 @@ import org.eclipse.fennec.odata.persistence.api.MediaService;
 import org.eclipse.fennec.odata.persistence.api.QueryResult;
 import org.eclipse.fennec.odata.persistence.api.QueryService;
 import org.eclipse.fennec.odata.persistence.api.WriteService;
+import org.eclipse.fennec.odata.protocol.api.ODataVersions;
 import org.eclipse.fennec.odata.query.CachingODataQueryParser;
 import org.eclipse.fennec.odata.query.ODataQueryNotImplementedException;
 import org.eclipse.fennec.odata.query.ODataQueryParseException;
@@ -173,7 +174,17 @@ import tools.jackson.databind.ObjectMapper;
 @HttpWhiteboardServletPattern("/odata/*")
 @HttpWhiteboardServletName("Fennec OData")
 @Component(service = Servlet.class, configurationPid = ODataServlet.PID,
-		configurationPolicy = ConfigurationPolicy.OPTIONAL)
+		configurationPolicy = ConfigurationPolicy.OPTIONAL,
+		// What this root implements, readable from the service registry without a package
+		// dependency (#162). A repeated name yields a String[] ([OSGi Cmpn] 112.4.6); the
+		// values are compile-time constants of ODataVersions, so they cannot drift from the
+		// negotiated OData-Version or the $metadata annotations below.
+		property = {
+				ODataVersions.VERSIONS_PROPERTY + "=" + ODataVersions.V4_0,
+				ODataVersions.VERSIONS_PROPERTY + "=" + ODataVersions.V4_01,
+				ODataVersions.CONFORMS_TO_PROPERTY + "=" + ODataVersions.SPECIFICATION_V4_0,
+				ODataVersions.CONFORMS_TO_PROPERTY + "=" + ODataVersions.SPECIFICATION_V4_01,
+				ODataVersions.CONFORMANCE_LEVEL_PROPERTY + "=" + ODataVersions.CONFORMANCE_LEVEL })
 public class ODataServlet extends HttpServlet {
 
 	public static final String PID = "org.eclipse.fennec.odata.servlet";
@@ -617,10 +628,10 @@ public class ODataServlet extends HttpServlet {
 		response.setHeader("OData-Version", negotiateVersion(request));
 
 		String maxVersion = request.getHeader("OData-MaxVersion");
-		if (maxVersion != null && !maxVersion.isBlank()
-				&& !"4.0".equals(maxVersion.trim()) && !"4.01".equals(maxVersion.trim())) {
+		if (maxVersion != null && !maxVersion.isBlank() && !ODataVersions.supports(maxVersion)) {
 			error(response, HttpServletResponse.SC_BAD_REQUEST,
-					"unsupported OData-MaxVersion (supported: 4.0, 4.01)");
+					"unsupported OData-MaxVersion (supported: "
+							+ String.join(", ", ODataVersions.SUPPORTED) + ")");
 			return;
 		}
 		for (String name : request.getParameterMap().keySet()) {
@@ -892,10 +903,15 @@ public class ODataServlet extends HttpServlet {
 	}
 
 
-	/** The response is 4.01 unless the client pins {@code OData-MaxVersion: 4.0} (8.1.5). */
+	/**
+	 * The response carries {@link ODataVersions#MAXIMUM} unless the client pins a lower
+	 * {@code OData-MaxVersion} (8.1.5).
+	 */
 	static String negotiateVersion(HttpServletRequest request) {
 		String maxVersion = request.getHeader("OData-MaxVersion");
-		return maxVersion != null && "4.0".equals(maxVersion.trim()) ? "4.0" : "4.01";
+		return maxVersion != null && ODataVersions.V4_0.equals(maxVersion.trim())
+				? ODataVersions.V4_0
+				: ODataVersions.MAXIMUM;
 	}
 
 	// --- routes ---
@@ -1056,16 +1072,15 @@ public class ODataServlet extends HttpServlet {
 		TEntityContainer container = EntityContainers.merge(dataServices.getSchema());
 		if (container != null) {
 			AnnotationType versions = EdmFactory.eINSTANCE.createAnnotationType();
-			versions.setTerm("Org.OData.Core.V1.ODataVersions");
-			versions.setString1("4.0 4.01");
+			versions.setTerm(ODataVersions.VERSIONS_TERM);
+			versions.setString1(ODataVersions.VERSIONS_ANNOTATION);
 			container.getAnnotation().add(versions);
 			// what this v1 read-only service can and cannot do (12/13.2.1 advertisement)
 			AnnotationType conformance = EdmFactory.eINSTANCE.createAnnotationType();
-			conformance.setTerm("Org.OData.Capabilities.V1.ConformanceLevel");
+			conformance.setTerm(ODataVersions.CONFORMANCE_LEVEL_TERM);
 			// every 4.0 AND 4.01 Advanced MUST is implemented and clause-audited
 			// (docs/odata-conformance-status.md, re-audit 2026-07-14)
-			conformance.setEnumMember1(
-					List.of("Org.OData.Capabilities.V1.ConformanceLevelType/Advanced"));
+			conformance.setEnumMember1(List.of(ODataVersions.CONFORMANCE_LEVEL_ENUM_MEMBER));
 			container.getAnnotation().add(conformance);
 			container.getAnnotation().add(
 					boolCapability("Org.OData.Capabilities.V1.BatchSupported", true));
@@ -1306,7 +1321,8 @@ public class ODataServlet extends HttpServlet {
 		DeltaService candidate = !refs && DeltaDispatcher.trackChangesRequested(request)
 				? deltas.deltaService(target.entityType(), target.queryService()) : null;
 		DeltaService deltaService = candidate != null && (expand.isEmpty()
-				|| (candidate.supportsExpandTracking() && !"4.0".equals(negotiateVersion(request))))
+				|| (candidate.supportsExpandTracking()
+						&& !ODataVersions.V4_0.equals(negotiateVersion(request))))
 				? candidate : null;
 		String deltaToken = deltaService == null ? null
 				: deltaService.trackingToken(target.entityType());

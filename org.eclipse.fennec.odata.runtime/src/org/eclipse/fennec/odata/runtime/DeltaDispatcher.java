@@ -24,6 +24,7 @@ import org.eclipse.fennec.odata.persistence.api.DeltaGoneException;
 import org.eclipse.fennec.odata.persistence.api.DeltaService;
 import org.eclipse.fennec.odata.persistence.api.EntityQuery;
 import org.eclipse.fennec.odata.persistence.api.QueryService;
+import org.eclipse.fennec.odata.protocol.api.ODataVersions;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -125,7 +126,7 @@ void deltaResponse(String setName, String castName, EClass castType, ODataServle
 	EClass context = castType != null ? castType : target.entityType();
 	Map<String, ResponseFormatter.ExpandItem> expand = servlet.formats.expandOption(request, context);
 	if (!expand.isEmpty()) {
-		if ("4.0".equals(ODataServlet.negotiateVersion(request))) {
+		if (ODataVersions.V4_0.equals(ODataServlet.negotiateVersion(request))) {
 			// 4.0 deltas MUST flatten expanded changes into link objects ([OData-JSON]) —
 			// we emit the 4.01 form (full expanded representations) only
 			servlet.error(response, 501, "4.0 flattened delta payloads are not implemented");
@@ -173,7 +174,7 @@ void deltaResponse(String setName, String castName, EClass castType, ODataServle
 		// spec-legal alternative to nested delta representations)
 		json.append(servlet.formats.entityJson(entity, context, select, expand));
 	}
-	boolean v40 = "4.0".equals(ODataServlet.negotiateVersion(request));
+	boolean v40 = ODataVersions.V4_0.equals(ODataServlet.negotiateVersion(request));
 	for (DeltaService.Removal removal : delta.removals()) {
 		if (!first) {
 			json.append(',');

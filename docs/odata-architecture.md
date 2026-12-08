@@ -69,6 +69,8 @@ Conformance-Stand: **OData 4.0 und 4.01, Minimal bis Advanced, vollständig bean
 | `odata.persistence.inmemory` | E5 | Referenz-**Lese**-Backend: `InMemoryQueryService`, `ApplyExecutor`, `FileEntityRepository` (XMI-Dir, beim Activate in den Speicher geladen) |
 | `odata.persistence.inmemory.write` | E5 | Referenz-**Schreib**-Backend: `MemoryWriteRepository` (Write+Media+Journal). Eigenes Bundle (#149) |
 | `odata.persistence` | #13/#11 | Backend-neutrale Query+Write+Delta+$apply über die Fennec-Persistence-SPI (`CommandPersistenceService`: Reads via `OclToExpr`→`QueryableResource.query` mit Capability-Vorvalidierung, Writes via Insert/Update/DeleteCommand + ChangeSet-Templates, Change-Tracking via Service-Layer-`ChangeJournal` + `key IN`-Requery durch den Read-Path; Nichtübersetzbares → 501) — bedient JPA UND Mongo, Nachfolger des handgebauten `odata.persistence.jpa` (RETIRED 2026-08-05, Bundle entfernt) |
+| `odata.wire.api` | #119/#121 | `WireProfile`-SPI (ADR-0010): OData-Dialekte als Konfiguration — Kontrollinformation, Key-Literale, Links, Root-Dokument; plus das Wire-Mapping-Ecore |
+| `odata.protocol.api` | #162 | Die Protokoll-Fakten dieses Servers als API: `ODataVersions` (unterstützte Versionen, kanonische OASIS-Spec-IRIs, Conformance-Level). NUR Konstanten — kein EMF, kein Servlet, keine `uses`-Constraints, damit ein Konsument (DCAT-`dct:conformsTo`) sich nicht an die Runtime bindet (ADR-0012) |
 | `odata.runtime` | E6/E7 | `ODataServlet` + `ODataRequestFilter`/`RequestLimits`/`EntityShaper`/`ODataJson` |
 | `odata.schema.api` | E8 | Client-Schema-Registry-SPI (Reader/Registrar/Resolver, ADR-0007) |
 | `odata.client` | E8 | `ODataClient`, `EntitySetRequest`, `$batch` beide Wire-Formen, CSRF, Delta, Media |
@@ -86,7 +88,12 @@ dünner Kompositions-Adapter · **0004** Type-Resolution standalone im Query-Bun
 als SPI (Fetch/Convert ↔ Persistenz/Lookup entkoppelt) · **0008** `$expand`-Optionen:
 Pushdown, wo das Backend die Capability deklariert; In-Memory auf geshapten Kopien als
 benannte Rückfallebene · **0009** eine per `odata.model.entitysets` eingeschränkte Root
-beschreibt in `$metadata` die Typ-Hülle ihrer Sets, keine Exclude-Liste.
+beschreibt in `$metadata` die Typ-Hülle ihrer Sets, keine Exclude-Liste ·
+**0010** OData-Dialekte als `WireProfile`-Konfiguration pro Root, die Runtime bleibt
+dialektfrei · **0011** die Form der Entity-Id (kanonische URL oder IRI-Key) ist eine
+Eigenschaft der Root, das Percent-Encoding gehört in die Aufrufer · **0012** die
+Protokoll-Fakten (Versionen, Spec-IRIs, Conformance-Level) als eigenes, constraint-freies
+API-Bundle plus Service-Properties, statt Literale in der Runtime.
 
 Als Fakt (frühere Gegen-ADRs 0001/0005 entfernt): Transport ist ein **planes Jakarta-Servlet
 am OSGi HTTP Whiteboard** (kein Jakarta REST — bei einer selbst parsenden Catch-All-Ressource
