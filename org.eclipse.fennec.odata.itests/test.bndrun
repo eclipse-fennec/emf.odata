@@ -58,7 +58,7 @@
 	junit-platform-commons;version='[1.14.2,1.14.3)',\
 	org.antlr.antlr4-runtime;version='[4.13.2,4.13.3)',\
 	org.apache.felix.configurator;version='[1.0.18,1.0.19)',\
-	org.apache.felix.http.jetty12;version='[1.0.34,1.0.35)',\
+	org.apache.felix.http.jetty12;version='[1.0.36,1.0.37)',\
 	org.apache.felix.http.servlet-api;version='[6.1.0,6.1.1)',\
 	org.eclipse.daanse.jdbc.datasource.common;version='[0.0.1,0.0.2)',\
 	org.eclipse.daanse.jdbc.datasource.h2;version='[0.0.1,0.0.2)',\
