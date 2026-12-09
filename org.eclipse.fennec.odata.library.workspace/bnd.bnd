@@ -1,0 +1,15 @@
+-resourceonly: true
+-include: ${.}/buildpath.bnd	
+mavendeps: ${sjoin;\n; ${template;-maven-dependencies;${@}}}
+
+-includeresource: {resources}
+	
+Provide-Capability: \
+	${fennec-base}
+
+fennec-base:\
+    bnd.library;\
+        bnd.library     = fennecOData; \
+        path            = template
+Bundle-Name: Fennec OData Bndtools Workspace Library
+Bundle-Description: Fennec OData Bndtools Workspace Library
